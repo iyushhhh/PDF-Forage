@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PDF Forge — Multi-Format Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink:    #0a0a0f;
+    --paper:  #f4f1ea;
+    --card:   #fefcf7;
+    --accent: #e84d2a;
+    --accent2:#f5a623;
+    --muted:  #8a8475;
+    --border: #d8d3c8;
+    --green:  #2a7a4f;
+    --radius: 4px;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  html { font-size: 16px; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid Overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,0,0,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,0,0,.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 1;
+    border-bottom: 2px solid var(--ink);
+    padding: 0 2.5rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .logo {
+    font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .logo-badge {
+    background: var(--accent);
+    color: #fff; font-size: .6rem; font-weight: 700;
+    padding: 2px 6px; border-radius: 2px; letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .header-tag {
+    font-family: var(--mono); font-size: .7rem; color: rgba(255,255,255,.4);
+    letter-spacing: .1em;
+  }
+
+  /* ── Main Layout ── */
+  main {
+    position: relative; z-index: 1;
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 3rem 2rem;
+    align-items: start;
+  }
+
+  /* ── Left Column ── */
+  .left { padding-right: 3rem; }
+
+  .headline {
+    font-size: clamp(2.4rem, 5vw, 3.8rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -.04em;
+    margin-bottom: 1rem;
+  }
+  .headline em { font-style: normal; color: var(--accent); }
+
+  .subline {
+    font-family: var(--mono); font-size: .8rem;
+    color: var(--muted); letter-spacing: .04em;
+    margin-bottom: 2.5rem;
+    line-height: 1.6;
+  }
+
+  /* ── Drop Zone ── */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    background: var(--card);
+    position: relative;
+    margin-bottom: 1.5rem;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: #fff;
+  }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon {
+    font-size: 2.5rem; margin-bottom: .75rem; display: block;
+    transition: transform .2s;
+  }
+  .drop-zone:hover .drop-icon { transform: translateY(-4px); }
+  .drop-label { font-weight: 700; font-size: 1rem; margin-bottom: .3rem; }
+  .drop-meta { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+
+  .file-selected {
+    display: none;
+    align-items: center; gap: .75rem;
+    background: #fff; border: 2px solid var(--ink);
+    border-radius: var(--radius); padding: .75rem 1rem;
+    margin-bottom: 1.5rem;
+    font-family: var(--mono); font-size: .8rem;
+    animation: slideIn .2s ease;
+  }
+  .file-selected.show { display: flex; }
+  .file-icon { font-size: 1.4rem; }
+  .file-name { font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-size { color: var(--muted); }
+  .file-remove { cursor: pointer; color: var(--accent); font-size: 1.1rem; line-height: 1; }
+  .file-remove:hover { opacity: .7; }
+
+  /* ── Controls ── */
+  .controls { display: flex; gap: 1rem; align-items: flex-end; }
+
+  .field { flex: 1; }
+  .field label {
+    display: block; font-family: var(--mono); font-size: .72rem;
+    font-weight: 500; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: .5rem;
+  }
+
+  select {
+    width: 100%; height: 48px;
+    border: 2px solid var(--border); border-radius: var(--radius);
+    background: var(--card); color: var(--ink);
+    font-family: var(--sans); font-size: .95rem; font-weight: 600;
+    padding: 0 1rem; cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238a8475'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    transition: border-color .15s;
+  }
+  select:focus { outline: none; border-color: var(--ink); }
+
+  optgroup { font-weight: 700; font-size: .8rem; }
+
+  .btn-convert {
+    height: 48px; padding: 0 1.75rem;
+    background: var(--ink); color: var(--paper);
+    border: 2px solid var(--ink); border-radius: var(--radius);
+    font-family: var(--sans); font-size: .95rem; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+    transition: background .15s, color .15s, transform .1s;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .btn-convert:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+  .btn-convert:active:not(:disabled) { transform: scale(.97); }
+  .btn-convert:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-convert .spinner { display: none; }
+  .btn-convert.loading .spinner { display: inline-block; }
+  .btn-convert.loading .btn-text { display: none; }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+  }
+
+  /* ── Status / Result ── */
+  .status-box {
+    margin-top: 1.5rem; padding: 1rem 1.25rem;
+    border-radius: var(--radius); font-family: var(--mono); font-size: .8rem;
+    display: none; align-items: center; gap: .75rem;
+    animation: slideIn .25s ease;
+  }
+  .status-box.show { display: flex; }
+  .status-box.error  { background: #fff0ed; border: 2px solid var(--accent); color: #b03020; }
+  .status-box.success{ background: #edfaf2; border: 2px solid var(--green);  color: var(--green); }
+
+  .download-btn {
+    display: none; align-items: center; gap: .6rem;
+    margin-top: 1rem; padding: .75rem 1.25rem;
+    background: var(--green); color: #fff;
+    border: none; border-radius: var(--radius);
+    font-family: var(--sans); font-weight: 700; font-size: .95rem;
+    cursor: pointer; text-decoration: none;
+    transition: opacity .15s;
+    animation: slideIn .25s ease;
+  }
+  .download-btn.show { display: flex; }
+  .download-btn:hover { opacity: .85; }
+
+  /* ── Right Column — Format Guide ── */
+  .sidebar {
+    border-left: 2px solid var(--border);
+    padding-left: 2.5rem;
+  }
+  .sidebar-title {
+    font-family: var(--mono); font-size: .72rem; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .format-group { margin-bottom: 1.5rem; }
+  .format-group-name {
+    font-size: .75rem; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; margin-bottom: .5rem;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .format-group-name::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+  .format-tags {
+    display: flex; flex-wrap: wrap; gap: .35rem;
+  }
+  .tag {
+    font-family: var(--mono); font-size: .68rem; font-weight: 500;
+    padding: 3px 8px; border-radius: 2px;
+    border: 1px solid var(--border); background: var(--card);
+    cursor: pointer; transition: background .12s, border-color .12s;
+    user-select: none;
+  }
+  .tag:hover { border-color: var(--ink); background: #fff; }
+  .tag.experimental { border-style: dashed; color: var(--muted); }
+
+  .engine-badge {
+    display: inline-block; font-size: .6rem; font-family: var(--mono);
+    padding: 1px 5px; border-radius: 2px; vertical-align: middle;
+    margin-right: 4px; font-weight: 500;
+  }
+  .e-lo   { background: #dbeafe; color: #1d4ed8; }
+  .e-im   { background: #fce7f3; color: #9d174d; }
+  .e-pp   { background: #fef3c7; color: #92400e; }
+  .e-ca   { background: #d1fae5; color: #065f46; }
+  .e-cu   { background: #ede9fe; color: #5b21b6; }
+  .e-em   { background: #e0e7ff; color: #3730a3; }
+
+  /* ── Footer ── */
+  footer {
+    position: relative; z-index: 1;
+    border-top: 2px solid var(--ink);
+    padding: .75rem 2.5rem;
+    background: var(--ink); color: rgba(255,255,255,.35);
+    font-family: var(--mono); font-size: .68rem;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* ── Animations ── */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; padding: 1.5rem 1rem; }
+    .left { padding-right: 0; margin-bottom: 2.5rem; }
+    .sidebar { border-left: none; border-top: 2px solid var(--border); padding-left: 0; padding-top: 1.5rem; }
+    .controls { flex-direction: column; }
+    .btn-convert { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    ⬡ PDF Forge
+    <span class="logo-badge">Free &amp; Local</span>
+  </div>
+  <span class="header-tag">v1.0 // FOSS Stack</span>
+</header>
+
+<main>
+  <!-- ── Left Column ── -->
+  <section class="left">
+    <h1 class="headline">Convert<br/><em>Any</em> PDF<br/>to Anything.</h1>
+    <p class="subline">
+      LibreOffice · ImageMagick · Poppler · Calibre · pdf-parse<br/>
+      No cloud. No API keys. Runs 100% locally.
+    </p>
+
+    <!-- Drop Zone -->
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".pdf,application/pdf"/>
+      <span class="drop-icon">📄</span>
+      <div class="drop-label">Drop your PDF here</div>
+      <div class="drop-meta">or click to browse · max 100 MB</div>
+    </div>
+
+    <!-- File Selected Indicator -->
+    <div class="file-selected" id="fileSelected">
+      <span class="file-icon">📎</span>
+      <span class="file-name" id="fileName">—</span>
+      <span class="file-size" id="fileSize"></span>
+      <span class="file-remove" id="fileRemove" title="Remove">✕</span>
+    </div>
+
+    <!-- Format + Convert -->
+    <div class="controls">
+      <div class="field">
+        <label for="formatSelect">Output Format</label>
+        <select id="formatSelect">
+          <optgroup label="📄 LibreOffice — Documents">
+            <option value="docx">DOCX — Word Document</option>
+            <option value="doc">DOC — Word 97</option>
+            <option value="rtf">RTF — Rich Text</option>
+            <option value="xlsx">XLSX — Excel</option>
+            <option value="xls">XLS — Excel 97</option>
+            <option value="pptx">PPTX — PowerPoint</option>
+            <option value="ppt">PPT — PowerPoint 97</option>
+          </optgroup>
+          <optgroup label="🖼 ImageMagick — Images">
+            <option value="png">PNG</option>
+            <option value="jpg">JPG / JPEG</option>
+            <option value="gif">GIF</option>
+            <option value="bmp">BMP</option>
+            <option value="tiff">TIFF</option>
+            <option value="tga">TGA</option>
+            <option value="ppm">PPM</option>
+          </optgroup>
+          <optgroup label="🔺 Poppler">
+            <option value="svg">SVG — Scalable Vector</option>
+          </optgroup>
+          <optgroup label="📚 Calibre">
+            <option value="epub">EPUB — eBook</option>
+          </optgroup>
+          <optgroup label="🔤 Custom Parsing">
+            <option value="txt">TXT — Plain Text</option>
+            <option value="html">HTML — Web Page</option>
+            <option value="xml">XML — Structured</option>
+          </optgroup>
+          <optgroup label="📧 Email">
+            <option value="eml">EML — Email File</option>
+          </optgroup>
+          <optgroup label="⚗️ Experimental">
+            <option value="emf">EMF — Enhanced Metafile</option>
+          </optgroup>
+        </select>
+      </div>
+      <button class="btn-convert" id="convertBtn" disabled>
+        <span class="btn-text">⚡ Convert</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+
+    <!-- Status -->
+    <div class="status-box" id="statusBox">
+      <span id="statusMsg"></span>
+    </div>
+
+    <!-- Download -->
+    <a class="download-btn" id="downloadBtn" href="#" download>
+      ⬇ Download Result
+    </a>
+  </section>
+
+  <!-- ── Right Column ── -->
+  <aside class="sidebar">
+    <div class="sidebar-title">Supported Formats</div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-lo">LibreOffice</span> Documents
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('docx')">docx</span>
+        <span class="tag" onclick="setFormat('doc')">doc</span>
+        <span class="tag" onclick="setFormat('rtf')">rtf</span>
+        <span class="tag" onclick="setFormat('xlsx')">xlsx</span>
+        <span class="tag" onclick="setFormat('xls')">xls</span>
+        <span class="tag" onclick="setFormat('pptx')">pptx</span>
+        <span class="tag" onclick="setFormat('ppt')">ppt</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-im">ImageMagick</span> Images
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('png')">png</span>
+        <span class="tag" onclick="setFormat('jpg')">jpg</span>
+        <span class="tag" onclick="setFormat('gif')">gif</span>
+        <span class="tag" onclick="setFormat('bmp')">bmp</span>
+        <span class="tag" onclick="setFormat('tiff')">tiff</span>
+        <span class="tag" onclick="setFormat('tga')">tga</span>
+        <span class="tag" onclick="setFormat('ppm')">ppm</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-pp">Poppler</span>
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('svg')">svg</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-ca">Calibre</span>
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('epub')">epub</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-cu">Custom</span>
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('txt')">txt</span>
+        <span class="tag" onclick="setFormat('html')">html</span>
+        <span class="tag" onclick="setFormat('xml')">xml</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">
+        <span class="engine-badge e-em">Email</span>
+      </div>
+      <div class="format-tags">
+        <span class="tag" onclick="setFormat('eml')">eml</span>
+      </div>
+    </div>
+
+    <div class="format-group">
+      <div class="format-group-name">⚗️ Experimental</div>
+      <div class="format-tags">
+        <span class="tag experimental" onclick="setFormat('emf')">emf</span>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <span>PDF Forge · FOSS Stack · Runs Locally</span>
+  <span>LibreOffice · ImageMagick · Poppler · Calibre · pdf-parse</span>
+</footer>
+
+<script>
+  const fileInput   = document.getElementById('fileInput');
+  const dropZone    = document.getElementById('dropZone');
+  const fileSelected= document.getElementById('fileSelected');
+  const fileName    = document.getElementById('fileName');
+  const fileSize    = document.getElementById('fileSize');
+  const fileRemove  = document.getElementById('fileRemove');
+  const convertBtn  = document.getElementById('convertBtn');
+  const formatSelect= document.getElementById('formatSelect');
+  const statusBox   = document.getElementById('statusBox');
+  const statusMsg   = document.getElementById('statusMsg');
+  const downloadBtn = document.getElementById('downloadBtn');
+
+  let selectedFile = null;
+
+  function fmtBytes(b) {
+    if (b < 1024) return `${b} B`;
+    if (b < 1048576) return `(${(b/1024).toFixed(1)} KB)`;
+    return `(${(b/1048576).toFixed(1)} MB)`;
+  }
+
+  function setFile(file) {
+    if (!file || file.type !== 'application/pdf') {
+      showStatus('error', '⚠ Please select a valid PDF file.');
+      return;
+    }
+    selectedFile = file;
+    fileName.textContent = file.name;
+    fileSize.textContent = fmtBytes(file.size);
+    fileSelected.classList.add('show');
+    dropZone.style.display = 'none';
+    convertBtn.disabled = false;
+    clearStatus();
+    downloadBtn.classList.remove('show');
+  }
+
+  function clearFile() {
+    selectedFile = null;
+    fileInput.value = '';
+    fileSelected.classList.remove('show');
+    dropZone.style.display = '';
+    convertBtn.disabled = true;
+    clearStatus();
+    downloadBtn.classList.remove('show');
+  }
+
+  function showStatus(type, msg) {
+    statusBox.className = `status-box show ${type}`;
+    statusMsg.textContent = msg;
+  }
+  function clearStatus() {
+    statusBox.className = 'status-box';
+    statusMsg.textContent = '';
+  }
+
+  function setFormat(fmt) {
+    for (const opt of formatSelect.options) {
+      if (opt.value === fmt) { formatSelect.value = fmt; break; }
+    }
+  }
+
+  fileInput.addEventListener('change', () => selectedFile ? null : setFile(fileInput.files[0]));
+  fileRemove.addEventListener('click', clearFile);
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) { fileInput.files = e.dataTransfer.files; setFile(f); }
+  });
+
+  convertBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    convertBtn.classList.add('loading');
+    convertBtn.disabled = true;
+    clearStatus();
+    downloadBtn.classList.remove('show');
+
+    const fd = new FormData();
+    fd.append('pdf', selectedFile);
+    fd.append('format', formatSelect.value);
+
+    try {
+      const res = await fetch('/convert', { method: 'POST', body: fd });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        throw new Error(err.error || 'Conversion failed');
+      }
+
+      const blob = await res.blob();
+      const cd = res.headers.get('content-disposition') || '';
+      const match = cd.match(/filename="?([^"]+)"?/);
+      const dlName = match ? match[1] : `output.${formatSelect.value}`;
+
+      const url = URL.createObjectURL(blob);
+      downloadBtn.href = url;
+      downloadBtn.download = dlName;
+      downloadBtn.classList.add('show');
+      showStatus('success', `✓ Converted to ${formatSelect.value.toUpperCase()} successfully!`);
+
+    } catch (err) {
+      showStatus('error', `✕ ${err.message}`);
+    } finally {
+      convertBtn.classList.remove('loading');
+      convertBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

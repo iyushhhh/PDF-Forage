@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pdf-forge
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+    disk:
+      name: pdf-forge-storage
+      mountPath: /app/uploads
+      sizeGB: 1
